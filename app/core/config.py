@@ -8,11 +8,12 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 
 class Settings(BaseSettings):
     groq_api_key: str | None = Field(None, validation_alias="GROQ_API_KEY")
-    groq_model: str = Field("llama-3.3-70b-versatile", validation_alias="GROQ_MODEL")
+    groq_model: str = Field("openai/gpt-oss-120b", validation_alias="GROQ_MODEL")
     groq_timeout_seconds: float = Field(45, validation_alias="GROQ_TIMEOUT_SECONDS")
     ollama_base_url: str = Field("http://localhost:11434", validation_alias="OLLAMA_BASE_URL")
     ollama_model: str = Field("llama3.2:3b", validation_alias="OLLAMA_MODEL")
     ollama_timeout_seconds: float = Field(90, validation_alias="OLLAMA_TIMEOUT_SECONDS")
+    ollama_fallback_enabled: bool = Field(True, validation_alias="OLLAMA_FALLBACK_ENABLED")
     embedding_model: str = Field("sentence-transformers/all-MiniLM-L6-v2", validation_alias="EMBEDDING_MODEL")
     database_url: str = Field("sqlite:///./data/careerpilot.db", validation_alias="DATABASE_URL")
     faiss_index_path: str = Field("./data/faiss", validation_alias="FAISS_INDEX_PATH")
