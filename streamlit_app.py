@@ -1708,116 +1708,45 @@ CAREERPILOT DECISION
 <div class="section-kicker">EXPLAINABLE SCORING</div>
 <div class="section-title">Why this score?</div>
 <div class="section-description">
-The final score is calculated using deterministic weighted components.
+The current matching schema provides an overall compatibility score,
+matched and missing skills, and written experience and education alignment.
+It does not expose separate weighted component scores.
 </div>
 """,
         unsafe_allow_html=True,
     )
 
-
-    breakdown = [
-        (
-            "Required Skills",
-            float(
-                r.job_match.required_skills_score
-            ),
-            40.0,
-        ),
-        (
-            "Experience Alignment",
-            float(
-                r.job_match.experience_alignment_score
-            ),
-            25.0,
-        ),
-        (
-            "Project Relevance",
-            float(
-                r.job_match.project_relevance_score
-            ),
-            15.0,
-        ),
-        (
-            "Education Alignment",
-            float(
-                r.job_match.education_alignment_score
-            ),
-            10.0,
-        ),
-        (
-            "Preferred Skills",
-            float(
-                r.job_match.preferred_skills_score
-            ),
-            10.0,
-        ),
-    ]
-
-
-    breakdown_left, breakdown_right = st.columns(
-        2,
-        gap="large",
+    matched_count = len(r.job_match.matched_skills)
+    missing_count = len(r.job_match.missing_skills)
+    assessed_skill_count = matched_count + missing_count
+    skill_coverage = (
+        matched_count / assessed_skill_count * 100
+        if assessed_skill_count
+        else 0.0
     )
 
+    score_left, score_right = st.columns(2, gap="large")
 
-    for index, (
-        label,
-        value,
-        maximum,
-    ) in enumerate(breakdown):
-
-        percentage = (
-            value / maximum * 100
-            if maximum
-            else 0
+    with score_left:
+        st.metric("Listed skill coverage", f"{skill_coverage:.1f}%")
+        st.caption(
+            f"{matched_count} matched out of {assessed_skill_count} "
+            "skills explicitly listed by the matching agent."
         )
 
+    with score_right:
+        st.metric("Overall compatibility", f"{r.job_match.overall_score:.1f}/100")
+        st.caption("Overall score returned by the Job Matching Agent.")
 
-        breakdown_html = f"""
-<div class="breakdown-row">
+    alignment_left, alignment_right = st.columns(2, gap="large")
 
-<div class="breakdown-header">
+    with alignment_left:
+        st.markdown("**Experience alignment**")
+        st.write(r.job_match.experience_alignment)
 
-<span>
-{label}
-</span>
-
-<span class="breakdown-value">
-{value:.2f} / {maximum:.0f}
-</span>
-
-</div>
-
-<div class="breakdown-track">
-
-<div
-class="breakdown-fill"
-style="width:{percentage:.2f}%"
-></div>
-
-</div>
-
-</div>
-"""
-
-
-        if index < 3:
-
-            with breakdown_left:
-
-                st.markdown(
-                    breakdown_html,
-                    unsafe_allow_html=True,
-                )
-
-        else:
-
-            with breakdown_right:
-
-                st.markdown(
-                    breakdown_html,
-                    unsafe_allow_html=True,
-                )
+    with alignment_right:
+        st.markdown("**Education alignment**")
+        st.write(r.job_match.education_alignment)
 
 
     # ========================================================
