@@ -76,14 +76,11 @@ def ollama(system, user, schema):
 
 
 def generate(system, user, schema):
-    """
-    Provider order:
-      1. Groq (primary)
-      2. Gemini API (free-tier backup, when configured)
-      3. Ollama (optional local-only fallback)
+    """Try Groq, then optional Gemini, then optional local Ollama.
 
-    All providers return the same Pydantic schema so the five-agent
-    LangGraph workflow and its output contract remain unchanged.
+    Gemini's free tier may use submitted content to improve Google's products.
+    It is therefore disabled unless the app owner explicitly opts in via
+    ALLOW_GEMINI_FREE_TIER=true in Streamlit Secrets.
     """
     settings = get_settings()
     errors = []
@@ -94,7 +91,7 @@ def generate(system, user, schema):
         except LLMProviderError as exc:
             errors.append(str(exc))
 
-    if settings.gemini_api_key:
+    if settings.gemini_api_key and settings.allow_gemini_free_tier:
         try:
             result = gemini(system, user, schema)
             reason = "; ".join(errors) if errors else None
@@ -111,7 +108,14 @@ def generate(system, user, schema):
             errors.append(str(exc))
 
     if not errors:
+        if settings.gemini_api_key and not settings.allow_gemini_free_tier:
+            raise LLMProviderError(
+                "Gemini backup is configured but disabled. Set "
+                "ALLOW_GEMINI_FREE_TIER=true only if you accept Google's "
+                "free-tier data-use terms for submitted resume content."
+            )
         raise LLMProviderError(
-            "No AI provider configured. Add GROQ_API_KEY or GEMINI_API_KEY."
+            "No AI provider configured. Add GROQ_API_KEY or configure an "
+            "eligible backup provider."
         )
     raise LLMProviderError(" | ".join(errors))
