@@ -1,7 +1,10 @@
 from functools import lru_cache
 from pathlib import Path
+
+import streamlit as st
 from pydantic import Field
 from pydantic_settings import BaseSettings, SettingsConfigDict
+
 
 class Settings(BaseSettings):
     groq_api_key: str | None = Field(None, validation_alias="GROQ_API_KEY")
@@ -17,15 +20,33 @@ class Settings(BaseSettings):
     max_upload_mb: int = Field(10, validation_alias="MAX_UPLOAD_MB")
     max_resume_pages: int = Field(20, validation_alias="MAX_RESUME_PAGES")
     log_level: str = Field("INFO", validation_alias="LOG_LEVEL")
-    model_config = SettingsConfigDict(env_file=".env", extra="ignore", case_sensitive=False)
+
+    model_config = SettingsConfigDict(
+        env_file=".env",
+        extra="ignore",
+        case_sensitive=False,
+    )
+
     def ensure_directories(self):
         Path(self.faiss_index_path).mkdir(parents=True, exist_ok=True)
         Path(self.upload_dir).mkdir(parents=True, exist_ok=True)
         if self.database_url.startswith("sqlite:///"):
-            Path(self.database_url.removeprefix("sqlite:///")).parent.mkdir(parents=True, exist_ok=True)
+            Path(self.database_url.removeprefix("sqlite:///")).parent.mkdir(
+                parents=True, exist_ok=True
+            )
+
 
 @lru_cache
 def get_settings():
-    s = Settings()
-    s.ensure_directories()
-    return s
+    # Streamlit Community Cloud stores app secrets in st.secrets.
+    # Pydantic BaseSettings does not read st.secrets automatically, so
+    # pass those values explicitly. Local .env / environment settings
+    # remain available as fallbacks when a Streamlit secret is absent.
+    try:
+        streamlit_secrets = dict(st.secrets)
+    except Exception:
+        streamlit_secrets = {}
+
+    settings = Settings(**streamlit_secrets)
+    settings.ensure_directories()
+    return settings
