@@ -12,8 +12,9 @@ class Settings(BaseSettings):
     groq_timeout_seconds: float = Field(45, validation_alias="GROQ_TIMEOUT_SECONDS")
 
     gemini_api_key: str | None = Field(None, validation_alias="GEMINI_API_KEY")
-    gemini_model: str = Field("gemini-2.5-flash", validation_alias="GEMINI_MODEL")
+    gemini_model: str = Field("gemini-2.5-flash-lite", validation_alias="GEMINI_MODEL")
     gemini_timeout_seconds: float = Field(60, validation_alias="GEMINI_TIMEOUT_SECONDS")
+    allow_gemini_free_tier: bool = Field(False, validation_alias="ALLOW_GEMINI_FREE_TIER")
 
     ollama_base_url: str = Field("http://localhost:11434", validation_alias="OLLAMA_BASE_URL")
     ollama_model: str = Field("llama3.2:3b", validation_alias="OLLAMA_MODEL")
