@@ -1,5 +1,6 @@
 from langchain_core.prompts import ChatPromptTemplate
 from langchain_groq import ChatGroq
+from langchain_google_genai import ChatGoogleGenerativeAI
 from langchain_ollama import ChatOllama
 
 from app.core.config import get_settings
@@ -10,11 +11,8 @@ def chain(llm, schema, method=None):
     prompt = ChatPromptTemplate.from_messages(
         [("system", "{system}"), ("human", "{user}")]
     )
-    structured_kwargs = {}
-    if method is not None:
-        structured_kwargs["method"] = method
-    structured_llm = llm.with_structured_output(schema, **structured_kwargs)
-    return prompt | structured_llm
+    kwargs = {"method": method} if method else {}
+    return prompt | llm.with_structured_output(schema, **kwargs)
 
 
 def groq(system, user, schema):
@@ -28,12 +26,36 @@ def groq(system, user, schema):
             temperature=0,
             timeout=settings.groq_timeout_seconds,
             max_retries=1,
+            max_tokens=3072,
         )
-        structured_chain = chain(llm, schema, method="json_schema")
-        return structured_chain.invoke({"system": system, "user": user})
+        return chain(llm, schema, method="json_schema").invoke(
+            {"system": system, "user": user}
+        )
     except Exception as exc:
         raise LLMProviderError(
             f"Groq failed: {type(exc).__name__}: {exc}"
+        ) from exc
+
+
+def gemini(system, user, schema):
+    settings = get_settings()
+    if not settings.gemini_api_key:
+        raise LLMProviderError("GEMINI_API_KEY is not configured.")
+    try:
+        llm = ChatGoogleGenerativeAI(
+            model=settings.gemini_model,
+            google_api_key=settings.gemini_api_key,
+            temperature=0,
+            timeout=settings.gemini_timeout_seconds,
+            max_retries=1,
+            max_output_tokens=4096,
+        )
+        return chain(llm, schema, method="json_schema").invoke(
+            {"system": system, "user": user}
+        )
+    except Exception as exc:
+        raise LLMProviderError(
+            f"Gemini failed: {type(exc).__name__}: {exc}"
         ) from exc
 
 
@@ -46,8 +68,7 @@ def ollama(system, user, schema):
             temperature=0,
             timeout=settings.ollama_timeout_seconds,
         )
-        structured_chain = chain(llm, schema)
-        return structured_chain.invoke({"system": system, "user": user})
+        return chain(llm, schema).invoke({"system": system, "user": user})
     except Exception as exc:
         raise LLMProviderError(
             f"Ollama failed: {type(exc).__name__}: {exc}"
@@ -55,31 +76,42 @@ def ollama(system, user, schema):
 
 
 def generate(system, user, schema):
+    """
+    Provider order:
+      1. Groq (primary)
+      2. Gemini API (free-tier backup, when configured)
+      3. Ollama (optional local-only fallback)
+
+    All providers return the same Pydantic schema so the five-agent
+    LangGraph workflow and its output contract remain unchanged.
+    """
     settings = get_settings()
-    groq_error = None
+    errors = []
 
     if settings.groq_api_key:
         try:
-            result = groq(system, user, schema)
-            return result, "Groq", False, None
+            return groq(system, user, schema), "Groq", False, None
         except LLMProviderError as exc:
-            groq_error = str(exc)
+            errors.append(str(exc))
 
-    # On hosted deployments, set OLLAMA_FALLBACK_ENABLED=false because
-    # localhost refers to the cloud container, not the user's computer.
-    if not settings.ollama_fallback_enabled:
-        if groq_error:
-            raise LLMProviderError(groq_error)
+    if settings.gemini_api_key:
+        try:
+            result = gemini(system, user, schema)
+            reason = "; ".join(errors) if errors else None
+            return result, "Gemini", bool(errors), reason
+        except LLMProviderError as exc:
+            errors.append(str(exc))
+
+    if settings.ollama_fallback_enabled:
+        try:
+            result = ollama(system, user, schema)
+            reason = "; ".join(errors) if errors else None
+            return result, "Ollama", bool(errors), reason
+        except LLMProviderError as exc:
+            errors.append(str(exc))
+
+    if not errors:
         raise LLMProviderError(
-            "Groq is not configured and Ollama fallback is disabled."
+            "No AI provider configured. Add GROQ_API_KEY or GEMINI_API_KEY."
         )
-
-    try:
-        result = ollama(system, user, schema)
-        return result, "Ollama", bool(settings.groq_api_key), groq_error
-    except LLMProviderError as ollama_error:
-        if groq_error:
-            raise LLMProviderError(
-                f"Groq failed: {groq_error}; Ollama failed: {ollama_error}"
-            ) from ollama_error
-        raise
+    raise LLMProviderError(" | ".join(errors))
